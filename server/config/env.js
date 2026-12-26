@@ -29,6 +29,7 @@ export const assertEnv = () => {
 export const env = {
   port: Number(process.env.PORT) || 3001,
   clientUrl: process.env.CLIENT_URL || "http://localhost:3000",
+  trustProxy: Number(process.env.TRUST_PROXY) || 0,
   mongoUrl: process.env.MONGO_URL,
   jwtSecret: process.env.ACCESS_TOKEN,
   isProduction: process.env.NODE_ENV === "production",

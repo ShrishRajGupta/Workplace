@@ -16,7 +16,7 @@ router.use(authenticateToken);
 
 router.post("/createProfile", asyncHandler(createProfile));
 router.get("/profile", asyncHandler(getMyProfile));
-router.get("/profile/:userId/connect", asyncHandler(sendFriendRequest));
+router.post("/profile/:userId/connect", asyncHandler(sendFriendRequest));
 router.get("/profile/:userId", asyncHandler(getUserById));
 router.put("/connect/:userId/:friendsId/:status/:requestId", asyncHandler(respondFriendRequest));
 router.get("/friends/:userId", asyncHandler(listFriends));

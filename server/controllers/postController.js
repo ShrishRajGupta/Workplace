@@ -60,16 +60,19 @@ export const search = async (req, res) => {
   const value = escapeRegex(req.params.value);
   const { jobTitle, companyName, jobLocation, workPlace, jobType } = req.query;
 
+  // Query values can arrive as objects (?jobType[$regex]=…), so every one is forced to a string.
   const postFilter = {};
   if (jobTitle) postFilter.jobTitle = { $regex: escapeRegex(jobTitle), $options: "i" };
   if (companyName) postFilter.companyName = { $regex: escapeRegex(companyName), $options: "i" };
   if (jobLocation) postFilter.jobLocation = { $regex: escapeRegex(jobLocation), $options: "i" };
-  if (workPlace) postFilter.workPlace = workPlace;
-  if (jobType) postFilter.jobType = jobType;
+  if (workPlace) postFilter.workPlace = String(workPlace);
+  if (jobType) postFilter.jobType = String(jobType);
   if (Object.keys(postFilter).length === 0) postFilter.jobTitle = { $regex: value, $options: "i" };
 
   const [users, posts] = await Promise.all([
-    UserDB.find({ username: { $regex: value, $options: "i" } }).limit(MAX_SEARCH_USERS),
+    UserDB.find({ username: { $regex: value, $options: "i" } })
+      .select("username name photo")
+      .limit(MAX_SEARCH_USERS),
     JobPost.find(postFilter).limit(MAX_SEARCH_POSTS),
   ]);
 

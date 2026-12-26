@@ -1,5 +1,9 @@
 import { Schema, model } from "mongoose";
 
+// What other people may see of a user. Everything else (email, saved resume, friends,
+// friend requests) is private to the account; new fields stay private until listed here.
+export const PUBLIC_USER_FIELDS = "username name photo about education workexperience skills";
+
 const userSchema = new Schema({
     username:{
         type: String,

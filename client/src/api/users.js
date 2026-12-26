@@ -4,7 +4,7 @@ export const getUser = (userId) => api.get(`/user/profile/${userId}`).then((r) =
 export const getFriends = (userId) => api.get(`/user/friends/${userId}`).then((r) => r.data);
 export const searchUsers = (term) => api.get(`/search/${encodeURIComponent(term)}`).then((r) => r.data.user);
 
-export const sendConnectionRequest = (userId) => api.get(`/user/profile/${userId}/connect`).then((r) => r.data);
+export const sendConnectionRequest = (userId) => api.post(`/user/profile/${userId}/connect`).then((r) => r.data);
 // Responds to a friend request; returns the updated current user.
 export const respondToRequest = ({ from, to, requestId, action }) =>
   api.put(`/user/connect/${from}/${to}/${action}/${requestId}`).then((r) => r.data.user);

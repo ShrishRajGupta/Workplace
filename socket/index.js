@@ -29,9 +29,11 @@ io.use((socket, next) => {
   }
 });
 
+const MAX_TEXT_LENGTH = 2000; // same limit as the API's Message model
+
 // userId -> socketId. A reconnect replaces the stale socket id instead of keeping the dead one.
 const online = new Map();
-const presence = () => [...online].map(([userId, socketId]) => ({ userId, socketId }));
+const presence = () => [...online.keys()].map((userId) => ({ userId }));
 
 io.on("connection", (socket) => {
   const userId = socket.data.userId;
@@ -39,9 +41,13 @@ io.on("connection", (socket) => {
   io.emit("getUsers", presence());
 
   // Deliver a message the sender has already persisted through the REST API.
-  socket.on("sendMessage", ({ receiverId, text, conversationId } = {}) => {
-    const target = online.get(String(receiverId));
-    if (!target || typeof text !== "string" || !text.trim()) return;
+  // The payload is untrusted and an exception here would stop the whole process.
+  socket.on("sendMessage", (payload) => {
+    const { receiverId, text, conversationId } = payload ?? {};
+    if (![receiverId, text, conversationId].every((value) => typeof value === "string")) return;
+    if (!text.trim() || text.length > MAX_TEXT_LENGTH) return;
+    const target = online.get(receiverId);
+    if (!target) return;
     io.to(target).emit("getMessage", {
       senderId: userId,
       text,

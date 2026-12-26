@@ -6,7 +6,8 @@
 #
 # Checks: password hash never returned, cookie flags, 401 without a token, Bearer header
 # accepted, profile writes target the logged-in user only, regex-safe search, chat routes
-# limited to conversation members, welcome email limited to the logged-in user.
+# limited to conversation members, welcome email limited to the logged-in user, private
+# profile fields only returned to their owner, query operators rejected, login rate limit.
 set -u
 B=${BASE_URL:-http://localhost:3001}; J=$(mktemp -d); rm -rf $J; mkdir -p $J
 pass=0; fail=0
@@ -45,6 +46,18 @@ check "photo upload wrong type -> 400" "$(printf 'notanimage' > /tmp/x.txt; code
 check "search hostile regex -> 200 fast" "$(code --max-time 3 "$B/search/(a%2B)%2B%24")" 200
 check "search result has no hash" "$(curl -s "$B/search/ali" | grep -c password)" 0
 
+# private fields (email, resume, friends, friend requests) are only returned to their owner
+private(){ grep -cE '"(email|resume|friends|friendRequests)"'; }
+check "GET /in/:username has no private fields" "$(curl -s $B/in/bob | private)" 0
+check "search has no private fields" "$(curl -s $B/search/bob | private)" 0
+check "another user's profile has no private fields" "$(curl -s -b $J/alice.jar $B/user/profile/$BID | private)$(curl -s -b $J/alice.jar $B/user/$BID | private)" 00
+check "own profile by id keeps email" "$(curl -s -b $J/bob.jar $B/user/profile/$BID | grep -c 'bob@x.test')" 1
+
+# query operators in place of strings
+check "login with an operator as email -> 400" "$(code -X POST $B/user/login -H 'Content-Type: application/json' -d '{"email":{"$regex":"^ali"},"password":"pw-alice"}')" 400
+check "register with an operator as email -> 400" "$(code -X POST $B/user/register -H 'Content-Type: application/json' -d '{"username":"x","email":{"$ne":""},"password":"pw"}')" 400
+check "login: unknown email and wrong password look the same" "$(curl -s -X POST $B/user/login -H 'Content-Type: application/json' -d '{"email":"nobody@x.test","password":"nope"}')" "$(curl -s -X POST $B/user/login -H 'Content-Type: application/json' -d '{"email":"alice@x.test","password":"nope"}')"
+
 check "email/intro no cookie -> 401" "$(code -X POST $B/email/intro -H 'Content-Type: application/json' -d '{"userEmail":"victim@x.test","userName":"v"}')" 401
 
 check "chat: no cookie -> 401" "$(code $B/conversations/$AID)" 401
@@ -70,10 +83,11 @@ check "GET /in/:username unknown -> 404" "$(code $B/in/nobody)" 404
 curl -s -o /dev/null -b $J/alice.jar -X POST $B/user/createProfile -H 'Content-Type: application/json' -d '{"About":"I build things","Skills":[{"description":"node"}]}'
 check "createProfile persists about + skills" "$(curl -s -b $J/alice.jar $B/user/profile | grep -c '"about":"I build things"')$(curl -s -b $J/alice.jar $B/user/profile | grep -c '"description":"node"')" 11
 
+check "connect over GET (forgeable by a link) -> 404" "$(code -b $J/bob.jar $B/user/profile/$AID/connect)" 404
 # friend request lifecycle: bob -> alice, alice accepts, request removed, both friends, no duplicates
-check "self-connect -> 400" "$(code -b $J/bob.jar $B/user/profile/$BID/connect)" 400
-check "bob sends request to alice -> 200" "$(code -b $J/bob.jar $B/user/profile/$AID/connect)" 200
-check "duplicate request -> 409" "$(code -b $J/bob.jar $B/user/profile/$AID/connect)" 409
+check "self-connect -> 400" "$(code -b $J/bob.jar -X POST $B/user/profile/$BID/connect)" 400
+check "bob sends request to alice -> 200" "$(code -b $J/bob.jar -X POST $B/user/profile/$AID/connect)" 200
+check "duplicate request -> 409" "$(code -b $J/bob.jar -X POST $B/user/profile/$AID/connect)" 409
 RID=$(curl -s -b $J/alice.jar $B/user/profile | python3 -c 'import sys,json; r=json.load(sys.stdin)["user"]["friendRequests"]; print(r[0]["_id"] if r else "")')
 check "request visible to alice with status pending" "$(curl -s -b $J/alice.jar $B/user/profile | grep -c '"status":"pending"')" 1
 check "carol cannot answer alice's request -> 403" "$(code -b $J/carol.jar -X PUT $B/user/connect/$BID/$AID/Accept/$RID)" 403
@@ -82,7 +96,7 @@ AP=$(curl -s -b $J/alice.jar $B/user/profile)
 check "request removed after accept" "$(echo "$AP" | grep -c '"friendRequests":\[\]')" 1
 check "alice has bob as friend" "$(echo "$AP" | grep -c "\"friends\":\[\"$BID\"\]")" 1
 check "bob has alice as friend" "$(curl -s -b $J/bob.jar $B/user/profile | grep -c "\"friends\":\[\"$AID\"\]")" 1
-check "already connected -> 409" "$(code -b $J/bob.jar $B/user/profile/$AID/connect)" 409
+check "already connected -> 409" "$(code -b $J/bob.jar -X POST $B/user/profile/$AID/connect)" 409
 check "friends list is a bare array with username" "$(curl -s -b $J/alice.jar $B/user/friends/$AID | grep -c '^\[{"_id":"[a-f0-9]*","username":"bob"')" 1
 
 # posts
@@ -125,8 +139,13 @@ check "remove unknown entry -> 404" "$(code -b $J/alice.jar -X DELETE $B/in/educ
 check "carol cannot remove alice's entries (acts on self) -> 404" "$(code -b $J/carol.jar -X DELETE $B/in/education/$EID)" 404
 
 check "conversations include participants" "$(curl -s -b $J/alice.jar $B/conversations/$AID | grep -c '"participants":\[{')" 1
+check "search ignores operators in filters" "$(curl -s -g "$B/search/zzz?workPlace[\$ne]=x" | grep -c '"posts":\[\]')" 1
 check "home pagination fields" "$(curl -s "$B/home?page=1&limit=1" | grep -c '"total":')" 1
 
 curl -s -D $J/logout.h -b $J/alice.jar $B/user/logout > /dev/null
 check "logout clears cookie" "$(grep -i set-cookie $J/logout.h | grep -ci 'authorization=;')" 1
+
+# last: uses up this IP's failed logins until the server restarts
+for _ in $(seq 25); do LAST=$(code -X POST $B/user/login -H 'Content-Type: application/json' -d '{"email":"alice@x.test","password":"nope"}'); done
+check "repeated failed logins -> 429" "$LAST" 429
 echo; echo "passed=$pass failed=$fail"

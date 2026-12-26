@@ -57,7 +57,7 @@ export const findConversation = async (req, res) => {
 
 // @route POST /messages — send a message as the caller
 export const sendMessage = async (req, res) => {
-  const { conversationId } = req.body;
+  const conversationId = typeof req.body.conversationId === "string" ? req.body.conversationId : "";
   const text = typeof req.body.text === "string" ? req.body.text.trim() : "";
   if (!conversationId || !text) throw new HttpError(400, "conversationId and text are required");
 

@@ -78,7 +78,7 @@ const ProfileCard = ({ User, onUserUpdated }) => {
         <h1 className="profile-card__name">{User.name || User.username}</h1>
         <p className="profile-card__handle">@{User.username}</p>
         {User.about ? <p className="profile-card__about">{User.about}</p> : isOwnProfile && <p className="profile-card__about text-muted">Add a short bio so people know what you do.</p>}
-        <p className="profile-card__email">{User.email}</p>
+        {isOwnProfile && <p className="profile-card__email">{User.email}</p>}
 
         <div className="profile-card__actions">
           {isOwnProfile ? (

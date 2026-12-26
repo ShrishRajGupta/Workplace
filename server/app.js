@@ -15,6 +15,7 @@ import { errorHandler, notFound } from "./middlewares/errorHandler.js";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const app = express();
+app.set("trust proxy", env.trustProxy);
 
 // credentials:true lets the browser send the httpOnly auth cookie on cross-origin calls;
 // that requires a concrete origin, not "*".

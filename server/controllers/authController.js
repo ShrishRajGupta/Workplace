@@ -5,12 +5,17 @@ import { signToken } from "../utils/token.js";
 import { authCookieOptions, clearAuthCookieOptions } from "../utils/cookieOptions.js";
 
 const SALT_ROUNDS = 10;
+// Compared against when the email is unknown, so both failures take the same time.
+const UNKNOWN_USER_HASH = bcrypt.hashSync("unknown user", SALT_ROUNDS);
 const DEFAULT_PHOTO = "/images/person/noAvatar.png"; // served from client/public
+
+// Rejects objects as well as blanks: { "$regex": "^a" } would otherwise reach the query as an operator.
+const isFilledString = (value) => typeof value === "string" && value !== "";
 
 // @route POST /user/register
 export const registerUser = async (req, res) => {
   const { username, email, password } = req.body;
-  if (!username || !email || !password) {
+  if (![username, email, password].every(isFilledString)) {
     throw new HttpError(400, "username, email and password are required");
   }
 
@@ -36,13 +41,11 @@ export const registerUser = async (req, res) => {
 // @route POST /user/login
 export const loginUser = async (req, res) => {
   const { email, password } = req.body;
-  if (!email || !password) throw new HttpError(400, "email and password are required");
+  if (![email, password].every(isFilledString)) throw new HttpError(400, "email and password are required");
 
   const user = await UserDB.findOne({ email }).select("+password");
-  if (!user) throw new HttpError(401, "No account with that email; please register first");
-
-  const matches = await bcrypt.compare(password, user.password);
-  if (!matches) throw new HttpError(401, "Invalid password");
+  const matches = await bcrypt.compare(password, user?.password ?? UNKNOWN_USER_HASH);
+  if (!user || !matches) throw new HttpError(401, "Incorrect email or password");
 
   res
     .cookie("authorization", signToken(user), authCookieOptions)
